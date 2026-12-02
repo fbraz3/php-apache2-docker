@@ -13,17 +13,36 @@ COPY ../../assets/scripts/docker-entrypoint.sh /entrypoints/2-apache2-entrypoint
 COPY ../../assets/scripts/healthcheck.sh /healthcheck.sh
 RUN chmod +x /entrypoints/2-apache2-entrypoint.sh /healthcheck.sh
 
-#ensure php repo is up-to-date
-RUN for i in {1..10}; do \
-      add-apt-repository -y ppa:ondrej/php && break || sleep 10; \
-    done
-
-RUN apt-get update --allow-releaseinfo-change && apt-get -yq dist-upgrade;
-
-RUN apt-get update --allow-releaseinfo-change && apt-get upgrade -y && \
-    for i in {1..10}; do \
-      apt-get install -fy apache2 && break || sleep 10; \
-    done
+# Ensure php repo is up-to-date, apply security updates, and install apache2
+RUN set -e; \
+    i=1; \
+    while [ "$i" -le 10 ]; do \
+      if add-apt-repository -y -n ppa:ondrej/php; then \
+        break; \
+      fi; \
+      if [ "$i" -eq 10 ]; then \
+        exit 1; \
+      fi; \
+      i=$((i + 1)); \
+      sleep 10; \
+    done; \
+    i=1; \
+    while [ "$i" -le 10 ]; do \
+      rm -rf /var/lib/apt/lists/*; \
+      if apt-get update --allow-releaseinfo-change \
+           -o Acquire::Retries=5 \
+           -o Acquire::http::No-Cache=true && \
+         apt-get -yq dist-upgrade && \
+         apt-get install -fy --no-install-recommends apache2; then \
+        break; \
+      fi; \
+      if [ "$i" -eq 10 ]; then \
+        exit 1; \
+      fi; \
+      i=$((i + 1)); \
+      sleep 10; \
+    done; \
+    rm -rf /var/lib/apt/lists/*
 
 COPY ../../assets/monit/apache2 /etc/monit/conf-enabled/
 COPY ../../assets/apache2/000-default.conf /etc/apache2/sites-enabled/000-default.conf
