@@ -54,6 +54,14 @@ RUN a2enmod rewrite; \
 RUN mkdir /etc/apache2/custom-conf/; \
     touch /etc/apache2/custom-conf/dummy.conf;
 
+# Disable OPcache JIT buffer allocation when JIT is off (avoids PHP 8.4 arm64 PIE/mmap collisions)
+RUN set -e; \
+    if [ -f "/etc/php/$PHP_VERSION/mods-available/opcache.ini" ] && \
+       grep -q '^opcache\.jit=off' "/etc/php/$PHP_VERSION/mods-available/opcache.ini" && \
+       ! grep -q '^opcache\.jit_buffer_size=' "/etc/php/$PHP_VERSION/mods-available/opcache.ini"; then \
+        echo "opcache.jit_buffer_size=0" >> "/etc/php/$PHP_VERSION/mods-available/opcache.ini"; \
+    fi
+
 # Fix Permissions
 RUN chown -R www-data. /var/log/apache2; \
     chown -R www-data. /var/lib/apache2; \
